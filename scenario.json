@@ -1,0 +1,19 @@
+{
+  "name": "Checkout API",
+  "date": "2026-01-15",
+  "start": "2026-01-15T09:00:00Z",
+  "minutes": 245,
+  "requests_per_minute": 24,
+  "slo": 0.999,
+  "grace_seconds": 120,
+  "short_window": 5,
+  "long_window": 60,
+  "burn_threshold": 14.4,
+  "baseline_error_threshold": 0.05,
+  "faults": [
+    {"id":"burst", "label":"Brief retry burst", "start":65, "stop":66, "failures_per_minute":6, "page_warranted":false},
+    {"id":"checkout", "label":"Checkout dependency failure", "start":96, "stop":110, "failures_per_minute":12, "page_warranted":true},
+    {"id":"pool", "label":"Degraded instance pool", "start":180, "stop":222, "failures_per_minute":1, "page_warranted":true}
+  ],
+  "exporter_gap": {"start":103, "stop":106}
+}
