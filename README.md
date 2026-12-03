@@ -1,43 +1,32 @@
-# SLO incident replay
+# Checkout on-call journal
 
-Two alert policies each opened two incidents on the same checkout workload. A one-minute threshold paged for a brief retry burst and missed a 42-minute degradation. A multi-window error-budget policy caught both sustained faults. The replay shows which requests counted and when a responder could first have seen each page.
+The fixture starts dropping one request in 24 at 12:00 UTC and keeps doing it for 42 minutes. A rule that pages on 5% errors in a single minute never opens an incident. The multi-window rule first fires on the 12:21 event minute. Its page can be read at **12:24**, after the minute closes and the two-minute allowance for late telemetry expires.
 
-**[Open the interactive replay](https://jintkim12.github.io/slo-incident-replay/)** · [Inspect the fixture](scenario.json) · [Read the alert engine](replay.py)
+[Open the journal at that decision](https://jintkim12.github.io/slo-incident-replay/) · [Fault schedule](scenario.json) · [Alert and incident logic](replay.py)
 
-[![Interactive SLO incident replay showing the checkout dependency failure](preview.png)](https://jintkim12.github.io/slo-incident-replay/)
+[![Checkout on-call journal at the 12:24 degraded-pool decision](preview.png)](https://jintkim12.github.io/slo-incident-replay/)
 
-## Replay the decisions
+Switch to **1-minute rule** on the 12:21 sample. Its decision is clear. Then choose **Retry burst**. That rule does open an incident for the one-minute spike, three minutes after it starts. Each rule opened two incidents over the whole shift. Counting pages alone hides which faults a responder could have seen.
 
-Select **Degraded pool** in the console and switch policies. The one-minute rule stays clear while roughly one request in 24 fails. The sustained loss pushes both rolling windows over their budget-burn threshold. Then select **Exporter gap** and use the incident journal to see why the first incident stays open long after the service recovers.
+| Injected condition | 1-minute rule | Multi-window rule |
+| --- | ---: | ---: |
+| Six errors during a one-minute retry burst | Page after 3 min | No page |
+| Twelve errors/min during a 14-minute dependency fault | Page after 3 min | Page after 4 min |
+| One error/min during the 42-minute degraded pool | No page | Page after 24 min |
 
-| Injected condition | Injection | 1-minute rule | Multi-window rule |
-|---|---:|---:|---:|
-| Brief retry burst | 6 failures in 1 minute | Page after 3 min | No page |
-| Checkout dependency failure | 12 failures/min for 14 min | Page after 3 min | Page after 4 min |
-| Degraded instance pool | 1 failure/min for 42 min | No page | Page after 24 min |
+The workload defines the two sustained conditions as actionable. The journal lists decision times in UTC. Selecting an entry takes the chart back to its event minute. Both times are visible in the trace.
 
-The fixture defines the two sustained faults as actionable. Delay is elapsed time from the first injected fault to the alert’s decision deadline, including two minutes for telemetry arrival. The burst has already ended by the time its page would reach the responder. These figures describe this workload.
+## Rebuilding a shift
 
-## What runs
+A loopback HTTP service returns 204 or 503 for 5,880 real local requests. A simulated exporter gives them a virtual clock covering 245 minutes, with delayed arrivals, duplicate deliveries and three missing minutes. The replay reads the archived responses, sorts by arrival, and assigns them to half-open one-minute buckets. A bucket accepts arrivals through exactly two minutes after its end. A conflicting payload under one request ID fails validation. [Captured NDJSON, gzipped](fixtures/checkout.ndjson.gz)
 
-1. **Capture.** A standard-library HTTP server binds to an ephemeral loopback port. A local client issues 5,880 real HTTP requests and reads each response’s status and request ID. The deterministic handler returns 204 or 503. The exporter assigns a virtual event clock spanning 245 minutes, simulates late arrivals and duplicate deliveries, and withholds three minutes of records. It writes the remaining observations as gzipped NDJSON.
-2. **Reconstruction.** The offline engine sorts observations by arrival, validates IDs and status codes, and freezes half-open one-minute event buckets at minute end plus 120 seconds. It accepts arrivals exactly at the deadline. An arrival beyond that deadline counts as late, including a stale retransmission. A duplicate within the deadline counts once. Contradictory payloads under one ID fail validation.
-3. **Evaluation.** Availability is the share of observed requests with a status under 500. For a 99.9% objective the error allowance is 0.1%. Burn rate is the rolling ratio of error requests to all requests divided by that allowance. Prefix sums aggregate request counts across time, preserving the weights of different traffic volumes. The dual policy pages when both the trailing 5-minute and 60-minute burn reach 14.4×. The comparison rule pages at 5% errors within one minute. Decisions use exact rational comparisons before formatting.
-4. **Incident lifecycle.** The first firing decision opens an incident. Unknown coverage holds its current state, with one journal event on visibility loss and another on recovery. A known-clear evaluation closes the incident. The journal retains both event time and earliest decision time. A static browser console renders this same machine-readable output.
+Of 6,061 exported rows, 5,748 count toward the availability objective, 250 are in-window duplicates and 63 arrive past their deadlines. Of the accepted observations, 1,504 arrive behind a newer observation by event time. The error rate uses total bad requests divided by total requests in a window. The multi-window rule pages when both 5-minute and 60-minute rates burn the 99.9% SLO budget at 14.4× or faster.
 
-### Evidence and trade-offs
-
-Of 6,061 exported rows, the engine accepted 5,748 unique requests, discarded 250 in-window duplicate rows and discarded 63 rows beyond their watermark. Of the accepted observations, 1,504 arrived behind a newer event by event time.
-
-Three empty event minutes produce 62 unknown multi-window decisions because every minute in both windows must contain at least one observation. The first 59 minutes also have insufficient history. This conservative rule delays closing an incident. A partially missing minute can still qualify under that rule. An actual monitoring design would need an independent coverage signal or export counters to quantify partial loss.
-
-The optional [coverage bounds CLI](coverage_bounds.py) uses an independent count of attempted requests in each minute. It computes minimum and maximum possible errors given the unobserved statuses, then classifies each decision as certainly clear, certainly firing or indeterminate. In the bundled fixture the generator independently fixes the denominator at 24 requests per minute. Supply a separately measured counter for other input.
-
-The replay is an offline reference model. It sorts the whole capture in memory, retains IDs across the replay horizon, and treats server-side 5xx responses as errors. The simulated exporter omits real-world features such as request timeouts, latency objectives, collector retries with changed IDs, and distributed clock drift. No external traffic or production records are used.
+Three empty event minutes create 62 unknown multi-window decisions. Each trailing window requires some observed traffic in every minute, and the first 59 minutes lack sufficient history. An open incident stays open through missing telemetry. A partially missing minute can still qualify. The [coverage bounds calculation](coverage_bounds.py) uses an independent count of attempted requests to determine when missing statuses could change the outcome. For this fixture that count is fixed at 24 per minute. Real input would need a separate volume counter.
 
 ## Reproduce
 
-Python 3.11+ with its standard library is sufficient. Open `index.html` directly to use the prebuilt console offline.
+Python 3.11+ and its standard library are sufficient. Open `index.html` directly to use the prebuilt journal offline.
 
 ```sh
 python capture.py
@@ -46,6 +35,4 @@ python -m unittest discover -v
 python coverage_bounds.py
 ```
 
-To inspect the output as ordinary JSON, run `python replay.py --output replay.json`. The default `report.js` loads directly from disk so the demo works without a web server. Each input line contains a request `id`, integer event-time seconds `at` since the scenario start, integer arrival seconds `arrived`, and the HTTP `status`. Reads support plain NDJSON or gzip.
-
-The test suite exercises deadline boundaries, duplicate and conflicting IDs, exact weighted thresholds, input-order independence, incident continuity, causality at the watermark, expected fault matches, loopback recapture reproducibility and coverage bounds. CI replays the fixture and compares its output with the committed browser data.
+Run `python replay.py --output replay.json` for ordinary JSON. The browser reads the same results from `report.js`. Tests cover the deadline boundary, exact weighted thresholds, duplicate IDs, input order, incident continuity, the expected fault matches and reproducible loopback capture. The model counts server-side 5xx responses. Request timeouts, latency objectives, clock drift and production collector behavior lie outside this experiment.

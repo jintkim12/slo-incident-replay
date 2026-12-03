@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#142a31">
+  <meta name="theme-color" content="#fcfaf5">
   <title>Incident replay lab · Jin Tae Kim</title>
-  <meta property="og:title" content="Incident replay · An SLO alerting lab by Jin Tae Kim">
+  <meta property="og:title" content="Checkout on-call journal · SLO incident replay">
   <meta property="og:description" content="Replay real loopback HTTP responses and compare two alert policies across a burst, a dependency failure, a telemetry gap, and a degraded pool.">
   <meta property="og:image" content="https://jintkim12.github.io/slo-incident-replay/preview.png">
   <link rel="stylesheet" href="style.css">
@@ -13,32 +13,30 @@
   <script defer src="console.js"></script>
 </head>
 <body>
-<header><nav aria-label="Main"><a href="#" class="brand" aria-label="Signal Ledger, return to top"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Signal Ledger</a><div><a href="#trace">Replay</a><a href="#evidence">Evidence</a></div></nav></header>
-<main>
-  <div class="intro"><div><p class="eyebrow">Reliability engineering lab</p><h1>Incident replay</h1>
-  <p class="lede">Two alert policies page twice on the same checkout traffic. Only one catches both sustained faults. Inspect the decisions minute by minute.</p></div>
-  <div class="stamp"><span>Service</span><strong>checkout-api</strong><span>Workload</span><strong>Synthetic HTTP replay</strong></div></div>
-  <section class="metrics" aria-label="Replay summary">
-    <div><span>Availability objective</span><strong id="objective">—</strong><small>Request-based SLO</small></div>
-    <div><span>Accepted requests</span><strong id="accepted">—</strong><small id="capture-length"></small></div>
-    <div><span>Actionable faults caught</span><strong id="caught">—</strong><small id="policy-summary"></small></div>
-  </section>
-  <section class="console" id="trace" aria-labelledby="trace-title">
-    <div class="console-head"><div><p class="eyebrow">Policy comparison</p><h2 id="trace-title">Alert replay</h2></div>
-      <div role="group" aria-label="Alert policy" class="switch"><button id="dual" aria-pressed="true">Multi-window</button><button id="baseline" aria-pressed="false">1-minute rule</button></div></div>
-    <p class="policy-rule" id="rule"></p>
-    <div id="legend" class="legend"></div>
-    <div class="chart-wrap"><canvas id="plot" aria-label="Time series. Use the minute slider below for exact values.">Use the minute slider below for chart values.</canvas></div>
-    <div class="cursor-controls"><button id="back" aria-label="Previous minute">−</button><input type="range" id="cursor" min="0" value="97" aria-label="Select event minute"><button id="next" aria-label="Next minute">+</button></div>
-    <div class="readout" aria-live="polite"><div><span>Event minute, UTC</span><strong id="utc">—</strong><span id="sealed"></span></div><div><span>Rule state</span><strong id="decision">—</strong></div><div><span>Responses / errors</span><strong id="volume">—</strong></div><div><span id="reading-label">Window burn</span><strong id="reading">—</strong></div></div>
-    <div class="jump"><span>Jump to</span><button data-focus="burst">Retry burst</button><button data-focus="checkout">Dependency fault</button><button data-focus="gap">Exporter gap</button><button data-focus="pool">Degraded pool</button></div>
-  </section>
-  <div class="evidence-grid" id="evidence">
-    <section class="card"><p class="eyebrow">Fault injection</p><h2>What triggered a page?</h2><p>Detection delay runs from fault injection to the first sealed alert decision. The two-minute arrival allowance is included.</p>
-    <div class="table-wrap"><table><thead><tr><th scope="col">Injected condition</th><th scope="col">Multi-window</th><th scope="col">1-min rule</th></tr></thead><tbody id="comparison"></tbody></table></div></section>
-    <section class="card"><p class="eyebrow">Telemetry integrity</p><h2>Ingestion ledger</h2><p>Every exported row has one disposition. Out-of-order arrivals can still count before a bucket closes.</p><dl id="ledger"></dl></section>
-  </div>
-  <section class="card lower"><p class="eyebrow">Selected policy</p><h2>Incident journal</h2><p>Choose a decision to inspect its event minute. An open incident stays open while telemetry is missing.</p><div id="journal"></div></section>
-  <footer><span>Jin Tae Kim · Reliability engineering portfolio</span><a href="fixtures/checkout.ndjson.gz" download>Download telemetry ↓</a></footer>
-</main>
+  <a class="skip" href="#trace">Skip to replay</a>
+  <header><div>Jin Tae Kim / SLO incident replay</div><nav><a href="https://github.com/jintkim12/slo-incident-replay">Source</a><a href="fixtures/checkout.ndjson.gz" download>Request log ↓</a></nav></header>
+  <main>
+    <h1>Checkout on-call journal</h1>
+    <p class="byline"><time datetime="2026-01-15">15 January 2026</time> · UTC · Local HTTP workload on a simulated clock</p>
+    <div class="note"><strong>12:00–12:42</strong><p>One request out of every 24 failed during the degraded pool run. The 5% rule stayed quiet. The multi-window rule opened its incident at 12:24. Compare the rules on the same event minute below.</p></div>
+    <section id="trace" aria-labelledby="trace-title">
+      <div class="policy-head"><h2 id="trace-title">Recorded decisions</h2><div class="switch" role="group" aria-label="Alert policy"><button id="dual" aria-pressed="true">Multi-window</button><button id="baseline" aria-pressed="false">1-minute rule</button></div></div>
+      <p id="rule"></p>
+      <div class="journal-layout">
+        <div class="entries"><h3>Decision log <small>UTC</small></h3><div id="journal"></div></div>
+        <div class="entry">
+          <div class="readout" aria-live="polite"><div><span>Event minute</span><strong id="utc">—</strong></div><div><span>Decision time</span><strong id="sealed">—</strong></div><div><span>Rule state</span><strong id="decision">—</strong></div><div><span>Responses / errors</span><strong id="volume">—</strong></div><div><span id="reading-label">Window burn</span><strong id="reading">—</strong></div></div>
+          <div class="chart-wrap"><canvas id="plot" aria-label="Rule evaluation over time. Use the slider to inspect one event minute.">Use the slider for exact values.</canvas></div>
+          <div class="legend" id="legend"></div>
+          <div class="cursor-controls"><button id="back" aria-label="Previous minute">−</button><input type="range" id="cursor" min="0" value="201" aria-label="Select event minute"><button id="next" aria-label="Next minute">+</button></div>
+          <div class="jump"><span>Find in trace</span><button data-focus="burst">Retry burst</button><button data-focus="checkout">Dependency fault</button><button data-focus="gap">Exporter gap</button><button data-focus="pool">Degraded pool</button></div>
+        </div>
+      </div>
+    </section>
+    <section class="evidence-grid" id="evidence">
+      <div><h2>Page timing by fault</h2><p>Time runs from the start of the fault until the first decision can be read. It includes the two minutes allowed for late requests.</p><div class="table-wrap"><table><thead><tr><th scope="col">Injected condition</th><th scope="col">Multi-window</th><th scope="col">1-min rule</th></tr></thead><tbody id="comparison"></tbody></table></div><p class="comparison-line"><span id="policy-summary"></span> caught <strong id="caught"></strong> sustained faults.</p></div>
+      <div><h2>Capture accounting</h2><p><strong id="accepted"></strong> requests counted toward the <span id="objective"></span> availability objective over <span id="capture-length"></span>.</p><dl id="ledger"></dl></div>
+    </section>
+    <footer><a href="scenario.json">Workload definition</a> · <a href="https://github.com/jintkim12/slo-incident-replay/blob/main/replay.py">Replay engine</a></footer>
+  </main>
 </body></html>

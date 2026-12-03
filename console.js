@@ -5,12 +5,14 @@ const number = new Intl.NumberFormat("en-US");
 const origin = Date.parse(scenario.start);
 const clock = (seconds) => new Date(origin + seconds * 1000).toISOString().slice(11, 16);
 const names = { opened: "Page opened", resolved: "Incident resolved", visibility_lost: "Visibility lost", visibility_restored: "Visibility restored" };
-const colors = { short: "#bff578", long: "#73cedc", threshold: "#ffb272", missing: "#8b6876" };
+const colors = { short: "#2d6287", long: "#983c30", threshold: "#9b621a", missing: "#b6a795" };
 const cursor = byId("cursor");
 const canvas = byId("plot");
 let policy = "dual";
 cursor.max = timeline.length - 1;
-cursor.value = events.dual.find(e => e.action === "opened")?.minute ?? 0;
+const pool = scenario.faults.find(fault => fault.id === "pool");
+const poolPage = pool && events.dual.find(event => event.action === "opened" && event.minute >= pool.start && event.minute < pool.stop);
+cursor.value = poolPage?.minute ?? pool?.start ?? 0;
 byId("objective").textContent = (scenario.slo * 100).toFixed(1) + "%";
 byId("accepted").textContent = number.format(ingestion.accepted);
 byId("capture-length").textContent = scenario.minutes + " virtual minutes";
@@ -55,8 +57,11 @@ function setMinute(minute) {
 function details() {
   const frame = timeline[Number(cursor.value)];
   const dual = policy === "dual";
+  for (const entry of byId("journal").querySelectorAll("button")) {
+    entry.setAttribute("aria-current", String(Number(entry.dataset.minute) === frame.minute));
+  }
   byId("utc").textContent = clock(frame.minute * 60);
-  byId("sealed").textContent = "Sealed " + clock((frame.minute + 1) * 60 + scenario.grace_seconds);
+  byId("sealed").textContent = clock((frame.minute + 1) * 60 + scenario.grace_seconds);
   cursor.setAttribute("aria-valuetext", clock(frame.minute * 60) + " UTC, " + frame[policy]);
   byId("decision").textContent = {warmup:"Warming up", clear:"Clear", unknown:"Unknown", firing:"Firing"}[frame[policy]];
   byId("volume").textContent = frame.total + " / " + frame.errors;
@@ -88,8 +93,9 @@ function selectPolicy(key) {
   }));
   byId("legend").append(node("span", dual ? "Square-root scale" : "Linear scale"));
   byId("journal").replaceChildren(...events[key].map(event => {
-    const button = node("button", names[event.action]);
-    button.append(node("span", clock(event.observed_second) + " UTC · INC-" + String(event.incident).padStart(2, "0")));
+    const button = node("button", "");
+    button.dataset.minute = event.minute;
+    button.append(node("time", clock(event.observed_second)), node("span", names[event.action]));
     button.addEventListener("click", () => {setMinute(event.minute); cursor.focus();}); return button;
   }));
   details(); draw();
@@ -110,14 +116,14 @@ function draw() {
   const max = Math.max(dual ? 500 : 50, ...series.flat().filter(v => v !== null));
   const y = value => bottom - (bottom - top) * (dual ? Math.sqrt(value / max) : value / max);
   const line = (x1, y1, x2, y2) => {ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();};
-  ctx.font = '10px Consolas, monospace'; ctx.textAlign = "right"; ctx.fillStyle = "#b8c8c4";
+  ctx.font = '10px Consolas, monospace'; ctx.textAlign = "right"; ctx.fillStyle = "#4b565b";
   for (const tick of dual ? [0, 50, 150, 300, 500] : [0, 10, 20, 30, 40, 50]) {
     ctx.fillText(tick + (dual ? "×" : "%"), left - 6, y(tick) + 3);
-    ctx.strokeStyle = "#334c52"; ctx.lineWidth = 1; line(left, y(tick), right, y(tick));
+    ctx.strokeStyle = "#d7d9d2"; ctx.lineWidth = 1; line(left, y(tick), right, y(tick));
   }
   ctx.textAlign = "center";
   for (let i = 0; i < timeline.length; i += (w < 550 ? 60 : 30)) {
-    ctx.fillStyle = "#b8c8c4"; ctx.fillText(clock(i * 60), x(i), h - 5);
+    ctx.fillStyle = "#4b565b"; ctx.fillText(clock(i * 60), x(i), h - 5);
   }
   const gap = scenario.exporter_gap;
   ctx.fillStyle = colors.missing + "a0"; ctx.fillRect(x(gap.start), top, x(gap.stop) - x(gap.start), bottom - top);
@@ -134,7 +140,7 @@ function draw() {
     }); ctx.stroke();
   });
   const index = Number(cursor.value);
-  ctx.strokeStyle = "#f2f6e8"; ctx.setLineDash([2,3]); line(x(index), top, x(index), bottom); ctx.setLineDash([]);
+  ctx.strokeStyle = "#283c42"; ctx.setLineDash([2,3]); line(x(index), top, x(index), bottom); ctx.setLineDash([]);
   series.forEach((values, i) => {
     const v = values[index]; if (v == null) return;
     ctx.beginPath(); ctx.fillStyle = i ? colors.long : colors.short; ctx.arc(x(index), y(v), 3.8, 0, 2*Math.PI); ctx.fill();
